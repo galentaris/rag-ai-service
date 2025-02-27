@@ -1,0 +1,51 @@
+import os
+
+from dotenv import load_dotenv
+from langchain_openai import ChatOpenAI
+from langchain.prompts import PromptTemplate
+from langchain_core.runnables import RunnableLambda
+from app.service.knowledge_service import get_retriever
+
+load_dotenv()
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+
+def debug_context(inputs):
+    print("\n🔍 [DEBUG] Context yang dikirim ke LLM:\n")
+    print(inputs["context"])
+    print("\n--------------------------------------\n")
+    return inputs
+
+def get_chain():
+    llm_gpt4 = ChatOpenAI(api_key= OPENAI_API_KEY, model="gpt-4o")
+
+    system_prompt = """
+                    Anda adalah asisten untuk tugas menjawab pertanyaan mengenai Teramedik CE. 
+                    Gunakan potongan konteks yang diambil berikut untuk menjawab pertanyaan. 
+                    Jawab selengkap mungkin. Berikan jawaban yang terperinci. 
+                    Jika Anda tidak tahu jawabannya, katakan bahwa Anda tidak tahu dan menyarankan untuk menghubungi agent real human.
+                    Format jawaban dalam format penomoran jika memungkinkan.
+                    Jawaban beserta ilustrasinya jika ada.
+
+                    Berikut pertanyaannya:
+                    {question}
+
+                    Tolong jawab pertanyaan tersebut dengan menganalisis context dibawah ini:
+                    {context}
+                    """
+
+    prompt = PromptTemplate(
+        input_variables=["question", "context"],
+        template= system_prompt,
+    )
+
+    chain = (
+        {
+            "context": (lambda x: x["question"]) | get_retriever,
+            "question": (lambda x: x["question"]) 
+        }
+        | RunnableLambda(debug_context)
+        | prompt
+        | llm_gpt4 
+    )
+
+    return chain

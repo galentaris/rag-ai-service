@@ -1,2 +1,12 @@
 fastapi
 uvicorn
+python-dotenv
+chromadb
+langchain
+langchain-community
+langchain-openai
+openai
+tiktoken
+markdown-it-py  
+pydantic
+python-multipart

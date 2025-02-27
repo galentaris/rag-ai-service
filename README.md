@@ -13,7 +13,13 @@ cd <repository-directory>
 python -m venv fastapi-env
 ```
 
-### 3. Install Dependencies:
+### 3. Run The Venv:
+```sh
+.\fastapi-env\Scripts\activate # On Windows
+source fastapi-env/bin/activate # On Mac
+```
+
+### 4. Install Dependencies:
 ```sh
 pip install -r requirements.txt
 ```
@@ -22,8 +28,10 @@ pip install -r requirements.txt
 
 ### 1. Start FastAPI Server:
 ```sh
-uvicorn chatbot:app --reload
+uvicorn app.main:app --reload
 ```
 
 ### 2. The Service will be available at `http://127.0.0.1:8000`
+
+### 3. To Test The API: `http://127.0.0.1:8000/docs`
 
