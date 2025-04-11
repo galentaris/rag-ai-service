@@ -1,3 +1,6 @@
 __pycache__
 fastapi-env
 .env
+chromadb
+uploads
+blog.db

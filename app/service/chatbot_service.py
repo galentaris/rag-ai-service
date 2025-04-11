@@ -4,17 +4,19 @@ from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from langchain.prompts import PromptTemplate
 from langchain_core.runnables import RunnableLambda
-from app.service.knowledge_service import get_retriever
+from app.service.knowledge_service import knowledge_service
 
 load_dotenv()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
+# Fungsi untuk melakukan debugging pada Prompt
 def debug_context(inputs):
     print("\n🔍 [DEBUG] Context yang dikirim ke LLM:\n")
     print(inputs["context"])
     print("\n--------------------------------------\n")
     return inputs
 
+# Fungsi untuk mengambil chain
 def get_chain():
     llm_gpt4 = ChatOpenAI(api_key= OPENAI_API_KEY, model="gpt-4o")
 
@@ -38,9 +40,11 @@ def get_chain():
         template= system_prompt,
     )
 
+    retriever = knowledge_service.get_retriever()
+
     chain = (
         {
-            "context": (lambda x: x["question"]) | get_retriever,
+            "context": (lambda x: x["question"]) | retriever,
             "question": (lambda x: x["question"]) 
         }
         | RunnableLambda(debug_context)

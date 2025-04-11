@@ -10,3 +10,5 @@ tiktoken
 markdown-it-py  
 pydantic
 python-multipart
+sqlalchemy
+psycopg2
