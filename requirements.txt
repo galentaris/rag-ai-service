@@ -11,4 +11,4 @@ markdown-it-py
 pydantic
 python-multipart
 sqlalchemy
-psycopg2
+psycopg2-binary

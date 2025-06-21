@@ -1,0 +1,30 @@
+# Dependencies
+/vendor
+node_modules
+npm-debug.log
+yarn-error.log
+
+# Laravel specific
+/storage/*.key
+/storage/logs/*
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+.phpunit.result.cache
+
+# Environment and local files
+.env
+.env.backup
+
+# Version control
+.git
+.gitignore
+
+# IDE files
+.idea
+.vscode
+*.sublime-project
+*.sublime-workspace
+
+# Test coverage
+/coverage

@@ -2,7 +2,7 @@ from datetime import datetime
 import uuid
 import os
 
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 from langchain_text_splitters import MarkdownHeaderTextSplitter
 from langchain_openai import OpenAIEmbeddings
@@ -10,6 +10,7 @@ from langchain_community.vectorstores import Chroma
 from app.model.knowledge import Knowledge
 from app.model.project import Project
 from app.service.project_service import project_service
+from database_postgre import get_db
 from delete_db import delete_db
 
 CHROMA_PATH = os.getenv("CHROMA_PATH", "chromadb")
@@ -39,16 +40,39 @@ class KnowledgeService:
 
         return chunks
 
-    def get_retriever(self, project_name: str, k: int = 3):
+    def get_retriever(self, project_name: str, project_id: int = None, k: int = 3):
         """
-        Get retriever for a specific project
+        Get retriever for a specific project, optionally filtering by project_id
         """
         collection_name = project_name.lower().replace(" ", "_")
         vectorstore = self.load_vectordb(collection_name)
-
-        retriever = vectorstore.as_retriever(search_kwargs={"k": k})
-
+        
+        search_kwargs = {"k": k}
+        if project_id is not None:
+            # Get all knowledge entries for this project to build a filter
+            search_kwargs["filter"] = {
+                "knowledge_id": {"$in": self._get_knowledge_ids_for_project(project_id)}
+            }
+        
+        retriever = vectorstore.as_retriever(search_kwargs=search_kwargs)
         return retriever
+    
+    def _get_knowledge_ids_for_project(self, project_id: int,  db: Session = Depends(get_db)):
+        """
+        Helper method to get all knowledge IDs for a specific project
+        """
+        
+        try:
+            knowledge_entries = db.query(Knowledge.id).filter(
+                Knowledge.project_id == project_id,
+                Knowledge.deleted == False
+            ).all()
+            
+            # Extract IDs from query results
+            knowledge_ids = [entry.id for entry in knowledge_entries]
+            return knowledge_ids
+        finally:
+            print()
 
     def load_vectordb(self, collection_name):
         """

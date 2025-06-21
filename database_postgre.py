@@ -1,10 +1,15 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.ext.declarative import declarative_base
+import os
 
-URL_DATABASE = 'postgresql://postgres:test@localhost:5432/chatbot-rag'
+host = os.getenv("DB_HOST", "db_postgres")
+port = os.getenv("DB_PORT", "5432")
+database = os.getenv("DB_DATABASE", "postgres")
+username = os.getenv("DB_USERNAME", "postgres")
+password = os.getenv("DB_PASSWORD", "postgres")
 
-engine = create_engine(URL_DATABASE)
+engine = create_engine(f"postgresql://{username}:{password}@{host}:{port}/{database}")
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
