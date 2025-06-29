@@ -1,129 +1,90 @@
 from typing import List
 from fastapi.responses import JSONResponse
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from app.dto.knowledge_dto import KnowledgeResponse
-from app.model.knowledge import Knowledge
+from fastapi import APIRouter,HTTPException
+from app.model.KnowledgePayload import KnowledgePayload
+from app.model.DeletePayload import DeletePayload
 from app.service.knowledge_service import knowledge_service
-from sqlalchemy.orm import Session
-
-from database_postgre import get_db
+import os
 
 router = APIRouter(
-    prefix="/knowledge",
+    prefix="/api/knowledge",
     tags=["Knowledge"]
 )
 
-# Endpoint untuk upload file Markdown dan menyimpannya ke ChromaDB
-@router.post("/upload", response_model=dict)
-async def add_markdown(
-    file: UploadFile = File(...),
-    project_id: int = Form(...),
-    created_by: str = Form(...),
-    db: Session = Depends(get_db)
-):
+@router.post("/v1/process-knowledge")
+async def process_knowledge_endpoint(payload: KnowledgePayload):
+    print(f"Received job for knowledge ID: {payload.knowledge_id}, Title: {payload.title}")
+    
     try:
-        if not file.filename.endswith(".md"):
-            raise HTTPException(status_code=400, detail="File harus berformat .md")
-        
-        data = await file.read()
+        collection_name = payload.project_name.lower().replace(" ", "_")
+        vectorstore = knowledge_service.load_vectordb(collection_name)
 
-        # Simpan ke database dan ChromaDB
-        result = knowledge_service.add_knowledge(
-            db, file, project_id, created_by, data
+        existing_chunks = vectorstore.get(
+            where={"knowledge_id": payload.knowledge_id}
         )
 
-        return {
-            "message": "File berhasil diunggah dan diproses", 
-            "project_id": project_id,
-            "created_by": created_by,
-            "collection": result["collection"]
-        }
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        if existing_chunks and existing_chunks['ids']:
+            print(f"Found {len(existing_chunks['ids'])} old chunks for knowledge ID {payload.knowledge_id}. Deleting them first.")
+            vectorstore.delete(ids=existing_chunks['ids'])
+            print("Old chunks deleted.")
 
-@router.get("", response_model=List[KnowledgeResponse])
-async def get_all_knowledge(project_id: int = None, db: Session = Depends(get_db)):
-    """
-    Get all knowledge entries, optionally filtered by project_id
-    """
-    try:
-        knowledge_entries = knowledge_service.get_all_knowledge(db, project_id)
-        return knowledge_entries
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    
-@router.get("/collection/{project_id}")
-async def get_collection_documents(project_id: int, db: Session = Depends(get_db)):
-    """
-    Get all documents from a specific collection in ChromaDB
-    """
-    try:
-        results = knowledge_service.get_collection_documents(db, project_id)
-        return {
-            "message": f"Successfully retrieved documents from project id: {project_id}",
-            "count": len(results["documents"]) if results["documents"] else 0,
-            "data": results
-        }
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    
-@router.put("/update/{knowledge_id}", response_model=dict)
-async def update_knowledge(
-    knowledge_id: int,
-    file: UploadFile = File(...),
-    updated_by: str = Form(...),
-    db: Session = Depends(get_db)
-):
-    """
-    Update existing knowledge with new file
-    """
-    try:
-        if not file.filename.endswith(".md"):
-            raise HTTPException(status_code=400, detail="File harus berformat .md")
+        document_content = ""
+        if payload.file_path:
+            full_path = os.path.join("/storage", payload.file_path)
+            try:
+                with open(full_path, 'r', encoding='utf-8') as f:
+                    document_content = f.read()
+                print(f"Successfully read file from: {full_path}")
+            except FileNotFoundError:
+                print(f"ERROR: File not found at {full_path}")
+                raise HTTPException(status_code=404, detail="File not found on shared volume.")
+        elif payload.content:
+            document_content = payload.content
+        else:
+            raise HTTPException(status_code=400, detail="No content or file path provided.")
+
+        chunks = knowledge_service.parse_markdown(document_content)
+        for chunk in chunks:
+            chunk.metadata["knowledge_id"] = payload.knowledge_id
+            chunk.metadata["project_id"] = payload.project_id
+            chunk.metadata["type"] = payload.type
+            chunk.metadata["title"] = payload.title
         
-        data = await file.read()
+        vectorstore.add_documents(documents=chunks)
         
-        # Update knowledge in database and ChromaDB
-        result = knowledge_service.update_knowledge(
-            db, knowledge_id, file, updated_by, data
+        print(f"Processing complete. Added {len(chunks)} new chunks for knowledge ID: {payload.knowledge_id}.")
+
+    except Exception as e:
+        print(f"Error processing knowledge: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error processing knowledge: {str(e)}")
+
+    return {
+        "status": "success", 
+        "message": "Knowledge processed/updated and indexed.",
+        "chunks_added": len(chunks)
+    }
+
+@router.post("/v1/delete-knowledge")
+async def delete_knowledge_endpoint(payload: DeletePayload):
+    print(f"Received delete request for knowledge ID: {payload.knowledge_id}")
+
+    try:
+        collection_name = payload.project_name.lower().replace(" ", "_")
+        vectorstore = knowledge_service.load_vectordb(collection_name)
+
+        existing_chunks = vectorstore.get(
+            where={"knowledge_id": payload.knowledge_id}
         )
-        
-        return {
-            "message": f"Knowledge with ID {knowledge_id} berhasil diperbarui",
-            "knowledge_id": knowledge_id,
-            "updated_by": updated_by,
-            "collection": result["collection"],
-            "chunks_count": result["chunks_count"]
-        }
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
 
-@router.delete("/{knowledge_id}", response_model=dict)
-async def delete_knowledge(
-    knowledge_id: int,
-    db: Session = Depends(get_db)
-):
-    """
-    Delete knowledge by ID (soft delete in PostgreSQL and remove from ChromaDB)
-    """
-    try:
-        result = knowledge_service.delete_knowledge(db, knowledge_id)
-        
-        return {
-            "message": f"Knowledge with ID {knowledge_id} berhasil dihapus",
-            "knowledge_id": knowledge_id,
-            "collection": result["collection"]
-        }
+        if not existing_chunks or not existing_chunks['ids']:
+            print(f"No chunks found for knowledge ID {payload.knowledge_id}. Nothing to delete.")
+            return {"status": "success", "message": "No documents found to delete."}
+
+        vectorstore.delete(ids=existing_chunks['ids'])
+        print(f"Successfully deleted {len(existing_chunks['ids'])} chunks for knowledge ID {payload.knowledge_id}.")
+
+        return {"status": "success", "message": "Knowledge chunks successfully deleted."}
+
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    
-@router.post("/init-db")
-async def initialize_database(db: Session = Depends(get_db)):
-    try:
-        knowledge_service.initiate_chromadb(db)
-        return {"message": "ChromaDB berhasil dibuat"}
-    except HTTPException as e:
-        return {"error": e.detail}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    
+        print(f"Error deleting knowledge: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error deleting knowledge: {str(e)}")

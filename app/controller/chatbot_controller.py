@@ -1,9 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from app.model.schemas import AskRequest
-from sqlalchemy.orm import Session
 from app.service.chatbot_service import get_chain
-from app.service.project_service import project_service
-from database_postgre import get_db
 
 router = APIRouter(
     prefix="/chatbot",
@@ -12,9 +9,8 @@ router = APIRouter(
 
 # Endpoint API untuk bertanya ke RAG
 @router.post("/ask")
-async def ask_question(request: AskRequest, db: Session = Depends(get_db)):
+async def ask_question(request: AskRequest):
     try:
-        # Validate that the project exists
         project = project_service.get_project_by_id(db, request.project_id)
         
         # Get chain with project-specific context

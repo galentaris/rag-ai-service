@@ -5,7 +5,6 @@ from langchain_openai import ChatOpenAI
 from langchain.prompts import PromptTemplate
 from langchain_core.runnables import RunnableLambda
 from app.service.knowledge_service import knowledge_service
-from app.service.project_service import project_service
 from sqlalchemy.orm import Session
 
 load_dotenv()
