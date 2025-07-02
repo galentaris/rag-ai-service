@@ -18,12 +18,9 @@ def debug_context(inputs):
     return inputs
 
 # Fungsi untuk mengambil chain
-def get_chain(db: Session, project_id: int):
+def get_chain(project_name: str):
     llm_gpt4 = ChatOpenAI(api_key=OPENAI_API_KEY, model="gpt-4o")
     
-    # Get project name for retriever
-    project = project_service.get_project_by_id(db, project_id)
-
     system_prompt = """
                     Anda adalah asisten untuk tugas menjawab pertanyaan mengenai Teramedik CE. 
                     Gunakan potongan konteks yang diambil berikut untuk menjawab pertanyaan. 
@@ -45,7 +42,7 @@ def get_chain(db: Session, project_id: int):
     )
 
     # Get project-specific retriever
-    retriever = knowledge_service.get_retriever(project.name, project_id=project_id)
+    retriever = knowledge_service.get_retriever(project_name)
 
     chain = (
         {

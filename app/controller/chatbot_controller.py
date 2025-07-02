@@ -10,18 +10,15 @@ router = APIRouter(
 # Endpoint API untuk bertanya ke RAG
 @router.post("/ask")
 async def ask_question(request: AskRequest):
-    try:
-        project = project_service.get_project_by_id(db, request.project_id)
-        
+    try:        
         # Get chain with project-specific context
-        chain = get_chain(db, request.project_id)
+        chain = get_chain(request.project_name)
         response = chain.invoke({"question": request.question})
         
         return {
             "question": request.question, 
             "answer": response,
-            "project_id": request.project_id,
-            "project_name": project.name
+            "project_name": request.project_name
         }
     except HTTPException as e:
         raise e

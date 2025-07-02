@@ -1,19 +1,19 @@
 import os
 
-import chromadb
+# import chromadb
 from langchain_text_splitters import MarkdownHeaderTextSplitter
 from langchain_openai import OpenAIEmbeddings
-from langchain_community.vectorstores import Chroma
-
-CHROMA_PATH = os.getenv("CHROMA_PATH", "/app/chromadb_persistent_data")
-CHROMA_HOST = os.getenv("CHROMA_HOST", "chromadb")
-CHROMA_PORT = int(os.getenv("CHROMA_PORT", "8000"))
+# from langchain_community.vectorstores import Chroma
+from langchain_qdrant import Qdrant 
+from qdrant_client import QdrantClient, models
 
 class KnowledgeService:
     def __init__(self):
-        self.chroma_client = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT)
+        qdrant_host = os.getenv("QDRANT_HOST", "localhost")
+        qdrant_port = int(os.getenv("QDRANT_PORT", 6333))
+
+        self.qdrant_client = QdrantClient(host=qdrant_host, port=qdrant_port)
         
-        # Inisialisasi fungsi embedding
         self.embedding_function = OpenAIEmbeddings()
 
     def parse_markdown(self, content):
@@ -52,16 +52,30 @@ class KnowledgeService:
         retriever = vectorstore.as_retriever(search_kwargs=search_kwargs)
         return retriever
 
-    def load_vectordb(self, collection_name: str) -> Chroma:
+    def load_vectordb(self, collection_name: str) -> Qdrant:
         """
-        Mendapatkan atau membuat collection dari server ChromaDB
-        dan membungkusnya dengan objek Langchain Chroma.
+        Mendapatkan atau membuat collection dari server Qdrant
+        dan membungkusnya dengan objek Langchain Qdrant.
         """
-        langchain_chroma = Chroma(
-            client=self.chroma_client,
+        try:
+            # Coba dapatkan informasi tentang collection
+            self.qdrant_client.get_collection(collection_name=collection_name)
+            print(f"Collection '{collection_name}' sudah ada.")
+        except Exception:
+            # Jika gagal (karena tidak ada), buat collection baru
+            print(f"Collection '{collection_name}' tidak ditemukan. Membuat yang baru...")
+            self.qdrant_client.recreate_collection(
+                collection_name=collection_name,
+                # Ukuran vektor untuk model OpenAI (text-embedding-ada-002) adalah 1536
+                vectors_config=models.VectorParams(size=1536, distance=models.Distance.COSINE)
+            )
+            print(f"Collection '{collection_name}' berhasil dibuat.")
+
+        langchain_qdrant = Qdrant(
+            client=self.qdrant_client,
             collection_name=collection_name,
-            embedding_function=self.embedding_function,
+            embeddings=self.embedding_function,
         )
-        return langchain_chroma
+        return langchain_qdrant
 
 knowledge_service = KnowledgeService()

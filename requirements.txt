@@ -12,3 +12,5 @@ pydantic
 python-multipart
 sqlalchemy
 psycopg2-binary
+qdrant-client
+langchain-qdrant

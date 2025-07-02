@@ -5,6 +5,7 @@ from app.model.KnowledgePayload import KnowledgePayload
 from app.model.DeletePayload import DeletePayload
 from app.service.knowledge_service import knowledge_service
 import os
+from qdrant_client import models
 
 router = APIRouter(
     prefix="/api/knowledge",
@@ -17,16 +18,22 @@ async def process_knowledge_endpoint(payload: KnowledgePayload):
     
     try:
         collection_name = payload.project_name.lower().replace(" ", "_")
-        vectorstore = knowledge_service.load_vectordb(collection_name)
-
-        existing_chunks = vectorstore.get(
-            where={"knowledge_id": payload.knowledge_id}
+        
+        print(f"Deleting old chunks for knowledge ID {payload.knowledge_id} if they exist.")
+        knowledge_service.qdrant_client.delete(
+            collection_name=collection_name,
+            points_selector=models.FilterSelector(
+                filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            key="metadata.knowledge_id",
+                            match=models.MatchValue(value=payload.knowledge_id)
+                        )
+                    ]
+                )
+            )
         )
-
-        if existing_chunks and existing_chunks['ids']:
-            print(f"Found {len(existing_chunks['ids'])} old chunks for knowledge ID {payload.knowledge_id}. Deleting them first.")
-            vectorstore.delete(ids=existing_chunks['ids'])
-            print("Old chunks deleted.")
+        print("Old chunks deleted (if any).")
 
         document_content = ""
         if payload.file_path:
@@ -43,6 +50,7 @@ async def process_knowledge_endpoint(payload: KnowledgePayload):
         else:
             raise HTTPException(status_code=400, detail="No content or file path provided.")
 
+        # Logika chunking dan penambahan metadata (tetap sama)
         chunks = knowledge_service.parse_markdown(document_content)
         for chunk in chunks:
             chunk.metadata["knowledge_id"] = payload.knowledge_id
@@ -50,6 +58,8 @@ async def process_knowledge_endpoint(payload: KnowledgePayload):
             chunk.metadata["type"] = payload.type
             chunk.metadata["title"] = payload.title
         
+        # Logika penambahan dokumen (tetap sama, Langchain akan menanganinya)
+        vectorstore = knowledge_service.load_vectordb(collection_name)
         vectorstore.add_documents(documents=chunks)
         
         print(f"Processing complete. Added {len(chunks)} new chunks for knowledge ID: {payload.knowledge_id}.")
@@ -70,19 +80,27 @@ async def delete_knowledge_endpoint(payload: DeletePayload):
 
     try:
         collection_name = payload.project_name.lower().replace(" ", "_")
-        vectorstore = knowledge_service.load_vectordb(collection_name)
-
-        existing_chunks = vectorstore.get(
-            where={"knowledge_id": payload.knowledge_id}
+        
+        # --- PERUBAHAN LOGIKA DELETE UNTUK QDRANT ---
+        # Kita tidak perlu .get() dulu. Langsung panggil delete dengan filter.
+        # Kita menggunakan client Qdrant secara langsung karena lebih efisien.
+        knowledge_service.qdrant_client.delete(
+            collection_name=collection_name,
+            points_selector=models.FilterSelector(
+                filter=models.Filter(
+                    must=[
+                        models.FieldCondition(
+                            # Perhatikan prefix 'metadata.' yang penting
+                            key="metadata.knowledge_id", 
+                            match=models.MatchValue(value=payload.knowledge_id)
+                        )
+                    ]
+                )
+            )
         )
-
-        if not existing_chunks or not existing_chunks['ids']:
-            print(f"No chunks found for knowledge ID {payload.knowledge_id}. Nothing to delete.")
-            return {"status": "success", "message": "No documents found to delete."}
-
-        vectorstore.delete(ids=existing_chunks['ids'])
-        print(f"Successfully deleted {len(existing_chunks['ids'])} chunks for knowledge ID {payload.knowledge_id}.")
-
+        # --- AKHIR PERUBAHAN ---
+        
+        print(f"Delete command executed for knowledge ID {payload.knowledge_id}.")
         return {"status": "success", "message": "Knowledge chunks successfully deleted."}
 
     except Exception as e:
