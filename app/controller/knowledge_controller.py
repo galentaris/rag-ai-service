@@ -18,6 +18,9 @@ async def process_knowledge_endpoint(payload: KnowledgePayload):
     
     try:
         collection_name = payload.project_name.lower().replace(" ", "_")
+
+        print(f"Loading vectorstore and ensuring collection '{collection_name}' exists...")
+        vectorstore = knowledge_service.load_vectordb(collection_name)
         
         print(f"Deleting old chunks for knowledge ID {payload.knowledge_id} if they exist.")
         knowledge_service.qdrant_client.delete(
@@ -37,14 +40,34 @@ async def process_knowledge_endpoint(payload: KnowledgePayload):
 
         document_content = ""
         if payload.file_path:
-            full_path = os.path.join("/storage", payload.file_path)
+            base_dir = "/laravel_storage"
+            
+            # Buat daftar kemungkinan lokasi file
+            possible_paths = [
+                os.path.join(base_dir, payload.file_path),
+                os.path.join(base_dir, "private", payload.file_path)
+            ]
+            
+            full_path = None
+            for path in possible_paths:
+                print(f"Attempting to find file at: {path}")
+                if os.path.exists(path):
+                    full_path = path
+                    print(f"SUCCESS: File found at {full_path}")
+                    break 
+            
+            if not full_path:
+                print(f"CRITICAL: File could not be found in any of the possible locations for payload path '{payload.file_path}'")
+                raise HTTPException(status_code=404, detail="File not found on shared volume.")
+
             try:
                 with open(full_path, 'r', encoding='utf-8') as f:
                     document_content = f.read()
-                print(f"Successfully read file from: {full_path}")
-            except FileNotFoundError:
-                print(f"ERROR: File not found at {full_path}")
-                raise HTTPException(status_code=404, detail="File not found on shared volume.")
+                print("Successfully read file from shared volume.")
+            except Exception as read_e:
+                print(f"ERROR: Found file at {full_path} but failed to read it. Error: {read_e}")
+                raise HTTPException(status_code=500, detail=f"File found but could not be read. Error: {read_e}")
+        
         elif payload.content:
             document_content = payload.content
         else:
@@ -57,9 +80,6 @@ async def process_knowledge_endpoint(payload: KnowledgePayload):
             chunk.metadata["project_id"] = payload.project_id
             chunk.metadata["type"] = payload.type
             chunk.metadata["title"] = payload.title
-        
-        # Logika penambahan dokumen (tetap sama, Langchain akan menanganinya)
-        vectorstore = knowledge_service.load_vectordb(collection_name)
         vectorstore.add_documents(documents=chunks)
         
         print(f"Processing complete. Added {len(chunks)} new chunks for knowledge ID: {payload.knowledge_id}.")
