@@ -51,7 +51,11 @@ class KnowledgeService:
         vectorstore = self.load_vectordb(collection_name)
 
         retriever = vectorstore.as_retriever(
-            search_kwargs={'k': k}
+            search_type="similarity_score_threshold",
+            search_kwargs={
+                'k': k,
+                'score_threshold': 0.7 
+            }
         )
 
         return retriever

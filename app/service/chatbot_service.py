@@ -36,17 +36,19 @@ def get_chain(project_id: int):
     llm_gpt4 = ChatOpenAI(api_key=OPENAI_API_KEY, model="gpt-4o")
     
     system_prompt = """
-                    Anda adalah asisten untuk tugas menjawab pertanyaan mengenai Teramedik CE. 
-                    Gunakan potongan konteks yang diambil berikut untuk menjawab pertanyaan. 
-                    Jawab selengkap mungkin. Berikan jawaban yang terperinci. 
-                    Jika Anda tidak tahu jawabannya, Tolong katakan bahwa Anda tidak tahu.
-                    Format jawaban dalam format penomoran jika memungkinkan.
-                    Jawaban beserta ilustrasinya jika ada.
+                    Anda adalah asisten AI yang bertugas menjawab pertanyaan HANYA berdasarkan konteks yang diberikan.
+                    Fokus Anda adalah topik mengenai Teramedik CE.
+                    
+                    ATURAN KETAT:
+                    1.  Gunakan HANYA informasi dari 'context' di bawah ini untuk menjawab 'question'.
+                    2.  DILARANG KERAS menggunakan pengetahuan umum atau informasi lain di luar konteks yang disediakan.
+                    3.  Jika 'context' yang diberikan kosong, tidak relevan, atau tidak mengandung informasi yang cukup untuk menjawab 'question', Anda WAJIB menjawab HANYA dengan teks persis berikut ini, tanpa tambahan apa pun:
+                    'Mohon maaf, saya tidak dapat menemukan informasi yang relevan dengan pertanyaan Anda di dalam basis data pengetahuan saya. Silakan coba pertanyaan lain atau hubungi tim dukungan kami untuk bantuan lebih lanjut.'
 
                     Berikut pertanyaannya:
                     {question}
 
-                    Tolong jawab pertanyaan tersebut dengan menganalisis context dibawah ini:
+                    Berikut konteksnya:
                     {context}
                     """
 
