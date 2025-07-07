@@ -11,7 +11,7 @@ class ProjectService:
         """
         Membuat collection baru di Qdrant jika belum ada.
         """
-        collection_name = project_id
+        collection_name = str(project_id)
         is_new_collection = False
         try:
             # Cek apakah collection sudah ada
@@ -66,7 +66,7 @@ class ProjectService:
         """
         Menghapus collection dari Qdrant.
         """
-        collection_name = project_id
+        collection_name = str(project_id)
         try:
             self.qdrant_client.delete_collection(collection_name=collection_name)
             print(f"Collection '{collection_name}' berhasil dihapus.")

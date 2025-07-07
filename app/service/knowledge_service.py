@@ -47,7 +47,7 @@ class KnowledgeService:
         """
         Get retriever for a specific project, optionally filtering by project_id
         """
-        collection_name = project_id
+        collection_name = str(project_id)
         vectorstore = self.load_vectordb(collection_name)
 
         retriever = vectorstore.as_retriever(
@@ -67,10 +67,12 @@ class KnowledgeService:
         """
         try:
             # Coba dapatkan informasi tentang collection
+            collection_name = str(collection_name) 
             self.qdrant_client.get_collection(collection_name=collection_name)
             print(f"Collection '{collection_name}' sudah ada.")
         except Exception:
             # Jika gagal (karena tidak ada), buat collection baru
+            collection_name = str(collection_name)
             print(f"Collection '{collection_name}' tidak ditemukan. Membuat yang baru...")
             self.qdrant_client.recreate_collection(
                 collection_name=collection_name,
@@ -126,6 +128,7 @@ class KnowledgeService:
         """
         Delete knowledge chunks from a collection
         """
+        collection_name = str(collection_name)
         self.qdrant_client.delete(
             collection_name=collection_name,
             points_selector=models.FilterSelector(
@@ -144,8 +147,8 @@ class KnowledgeService:
         """
         Process knowledge and add to vector database
         """
-        collection_name = project_id
-        
+        collection_name = str(project_id)
+
         # Load or create vectorstore
         vectorstore = self.load_vectordb(collection_name)
         
